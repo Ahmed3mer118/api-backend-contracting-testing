@@ -1,0 +1,68 @@
+import { Router } from 'express';
+import { body, param } from 'express-validator';
+import { customerService } from '../parties/party.service.js';
+import { validate } from '../../../shared/middleware/validate.js';
+import { authenticate, requirePermission, CONSTRUCTION_PERMISSIONS } from '../../../core/middleware/auth.js';
+
+const router = Router({ mergeParams: true });
+router.use(authenticate, requirePermission(CONSTRUCTION_PERMISSIONS.CUSTOMERS_MANAGE));
+
+router.get('/', async (req, res, next) => {
+  try {
+    const data = await customerService.listPayments(req.params.projectId, req.query);
+    const totals = await customerService.getTotals(req.params.projectId, req.query);
+    res.json({ success: true, data, totals });
+  } catch (err) { next(err); }
+});
+
+router.get('/entities', async (req, res, next) => {
+  try {
+    const data = await customerService.listEntities(req.params.projectId);
+    res.json({ success: true, data });
+  } catch (err) { next(err); }
+});
+
+router.post('/entities', [
+  body('name_ar').trim().notEmpty(),
+  body('name_en').trim().notEmpty(),
+], validate, async (req, res, next) => {
+  try {
+    const entity = await customerService.createEntity(req.params.projectId, req.body);
+    res.status(201).json({ success: true, data: entity });
+  } catch (err) { next(err); }
+});
+
+router.post('/:entityId/payments', param('entityId').isUUID(), [
+  body('payment_amount').optional({ values: 'null' }).default(0).isFloat({ min: 0 }),
+  body('due_amount').optional({ values: 'null' }).default(0).isFloat({ min: 0 }),
+  body('transaction_date').optional(),
+  body('notes').optional({ nullable: true }),
+], validate, async (req, res, next) => {
+  try {
+    const payment = await customerService.addPayment(req.params.projectId, req.params.entityId, req.body);
+    res.status(201).json({ success: true, data: payment });
+  } catch (err) { next(err); }
+});
+
+const paymentBodyRules = [
+  body('payment_amount').optional({ values: 'null' }).default(0).isFloat({ min: 0 }),
+  body('due_amount').optional({ values: 'null' }).default(0).isFloat({ min: 0 }),
+  body('transaction_date').optional(),
+  body('notes').optional({ nullable: true }),
+];
+
+router.put('/payments/:paymentId', param('paymentId').isUUID(), paymentBodyRules, validate, async (req, res, next) => {
+  try {
+    const payment = await customerService.updatePayment(req.params.projectId, req.params.paymentId, req.body);
+    res.json({ success: true, data: payment });
+  } catch (err) { next(err); }
+});
+
+router.delete('/payments/:paymentId', param('paymentId').isUUID(), validate, async (req, res, next) => {
+  try {
+    await customerService.deletePayment(req.params.projectId, req.params.paymentId);
+    res.json({ success: true, message: 'Payment deleted' });
+  } catch (err) { next(err); }
+});
+
+export default router;
